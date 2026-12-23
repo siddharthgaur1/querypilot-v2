@@ -1,0 +1,894 @@
+{
+ "model": "llama3.2 (3B), Ollama 0.40.25, CPU, temperature 0, num_ctx 4096",
+ "date": "2026-12-23",
+ "runs": [
+  {
+   "prompt": "old prompt",
+   "questions": "golden",
+   "run": 1,
+   "right": 16,
+   "of": 20,
+   "answers": [
+    {
+     "question": "How many customers are there?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers"
+    },
+    {
+     "question": "List all merchant categories",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT DISTINCT category AS merchant_categories\nFROM merchants\nORDER BY category;\n```"
+    },
+    {
+     "question": "Show all accounts with balance over 1000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT account_id, account_type, balance\nFROM accounts\nWHERE balance > 1000\nORDER BY balance DESC;\n```"
+    },
+    {
+     "question": "What is the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT AVG(amount) AS avg_txn_amount\nFROM transactions;\n```"
+    },
+    {
+     "question": "List each customer's name with their account balance",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    c.name AS customer_name,\n    a.balance AS account_balance\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\nORDER BY \n    c.name;\n```"
+    },
+    {
+     "question": "Show transaction amount and merchant name for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  t.amount AS txn_amount,\n  m.name AS merchant_name\nFROM \n  transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\nORDER BY \n  t.amount DESC\n```"
+    },
+    {
+     "question": "List customers and the number of accounts they have",
+     "right_rows": false,
+     "detail": "10 rows, expected 400",
+     "answer": "```sql\nWITH customer_accounts AS (\n  SELECT c.customer_id, COUNT(a.account_id) AS account_count\n  FROM customers c\n  JOIN accounts a ON c.customer_id = a.customer_id\n  GROUP BY c.customer_id\n)\nSELECT customer_id, account_count\nFROM customer_accounts\nORDER BY account_count DESC\nLIMIT 10;\n```"
+    },
+    {
+     "question": "Show account type and transaction status for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_type,\n    t.status\nFROM \n    transactions t\nJOIN \n    accounts a ON t.account_id = a.account_id\nORDER BY \n    t.status,\n    t.txn_id\n```"
+    },
+    {
+     "question": "What is the total transaction amount by payment method?",
+     "right_rows": false,
+     "detail": "1 rows, expected 5",
+     "answer": "```\nSELECT \n    payment_method,\n    SUM(amount) AS txn_amount\nFROM \n    transactions\nGROUP BY \n    payment_method\nORDER BY \n    txn_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "How many transactions failed for each failure reason?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    failure_reason,\n    COUNT(*) AS txn_count\nFROM \n    transactions\nWHERE \n    status = 'failed'\nGROUP BY \n    failure_reason\nORDER BY \n    txn_count DESC\nLIMIT 10;\n```"
+    },
+    {
+     "question": "What is the average balance by account type?",
+     "right_rows": false,
+     "detail": "1 rows, expected 3",
+     "answer": "```\nSELECT account_type, AVG(balance) AS avg_balance\nFROM accounts\nGROUP BY account_type\nORDER BY avg_balance DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "Top 5 merchants by total transaction value",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "WITH merchant_transactions AS (\n  SELECT m.name, SUM(t.amount) AS total_amount\n  FROM merchants m\n  JOIN transactions t ON m.merchant_id = t.merchant_id\n  GROUP BY m.name\n)\nSELECT name, total_amount\nFROM merchant_transactions\nORDER BY total_amount DESC\nLIMIT 5"
+    },
+    {
+     "question": "Which customers have an account balance above the average balance?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH avg_balance AS (\n  SELECT AVG(balance) AS avg_balance\n  FROM accounts\n  WHERE is_active = 1\n)\nSELECT c.customer_id, c.name, c.email\nFROM customers c\nJOIN accounts a ON c.customer_id = a.customer_id\nWHERE a.balance > (SELECT avg_balance FROM avg_balance)\nORDER BY a.balance DESC\n```"
+    },
+    {
+     "question": "Show merchants that have never had a transaction",
+     "right_rows": true,
+     "detail": "no rows, as expected",
+     "answer": "```\nSELECT m.name\nFROM merchants m\nLEFT JOIN transactions t ON m.merchant_id = t.merchant_id\nWHERE t.txn_id IS NULL\nORDER BY m.name\n```"
+    },
+    {
+     "question": "List accounts belonging to customers in the high risk segment",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH high_risk_customers AS (\n  SELECT customer_id\n  FROM customers\n  WHERE risk_segment = 'high'\n)\nSELECT a.account_id, a.account_type, a.balance, a.opened_at\nFROM accounts a\nJOIN high_risk_customers cr ON a.customer_id = cr.customer_id\nORDER BY a.balance DESC;\n```"
+    },
+    {
+     "question": "Find customers whose total transaction amount exceeds 5000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH txn_amounts AS (\n  SELECT \n    c.customer_id,\n    SUM(t.amount) AS total_txn_amount\n  FROM \n    transactions t\n  JOIN \n    accounts a ON t.account_id = a.account_id\n  JOIN \n    customers c ON a.customer_id = c.customer_id\n  GROUP BY \n    c.customer_id\n)\nSELECT \n  c.customer_id,\n  c.name,\n  c.email,\n  c.risk_segment,\n  COALESCE(t.total_txn_amount, 0) AS total_txn_amount\nFROM \n  customers c\nJOIN \n  txn_amounts t ON c.customer_id = t.customer_id\nWHERE \n  t.total_txn_amount > 5000\nORDER BY \n  t.total_txn_amount DESC\nLIMIT 10;\n```"
+    },
+    {
+     "question": "Which city has the most customers?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT city, COUNT(*) AS customer_count\nFROM customers\nGROUP BY city\nORDER BY customer_count DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "Which city has the most merchants?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT city, COUNT(merchant_id) AS merchant_count\nFROM merchants\nGROUP BY city\nORDER BY merchant_count DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "List merchant names in Mumbai",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT name \nFROM merchants \nWHERE city = 'Mumbai' \nORDER BY name \nLIMIT 10;\n```"
+    },
+    {
+     "question": "List customer names in Mumbai",
+     "right_rows": false,
+     "detail": "10 rows, expected 44",
+     "answer": "```sql\nSELECT c.name\nFROM customers c\nWHERE c.city = 'Mumbai'\nORDER BY c.created_at DESC\nLIMIT 10;\n```"
+    }
+   ]
+  },
+  {
+   "prompt": "old prompt",
+   "questions": "golden",
+   "run": 2,
+   "right": 16,
+   "of": 20,
+   "answers": [
+    {
+     "question": "How many customers are there?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers"
+    },
+    {
+     "question": "List all merchant categories",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT DISTINCT category AS merchant_categories\nFROM merchants\nORDER BY category;\n```"
+    },
+    {
+     "question": "Show all accounts with balance over 1000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT account_id, account_type, balance\nFROM accounts\nWHERE balance > 1000\nORDER BY balance DESC;\n```"
+    },
+    {
+     "question": "What is the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT AVG(amount) AS avg_txn_amount\nFROM transactions;\n```"
+    },
+    {
+     "question": "List each customer's name with their account balance",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    c.name AS customer_name,\n    a.balance AS account_balance\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\nORDER BY \n    c.name;\n```"
+    },
+    {
+     "question": "Show transaction amount and merchant name for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  t.amount AS txn_amount,\n  m.name AS merchant_name\nFROM \n  transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\nORDER BY \n  t.amount DESC\n```"
+    },
+    {
+     "question": "List customers and the number of accounts they have",
+     "right_rows": false,
+     "detail": "10 rows, expected 400",
+     "answer": "```sql\nWITH customer_accounts AS (\n  SELECT c.customer_id, COUNT(a.account_id) AS account_count\n  FROM customers c\n  JOIN accounts a ON c.customer_id = a.customer_id\n  GROUP BY c.customer_id\n)\nSELECT customer_id, account_count\nFROM customer_accounts\nORDER BY account_count DESC\nLIMIT 10;\n```"
+    },
+    {
+     "question": "Show account type and transaction status for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_type,\n    t.status\nFROM \n    transactions t\nJOIN \n    accounts a ON t.account_id = a.account_id\nORDER BY \n    t.status,\n    t.txn_id\n```"
+    },
+    {
+     "question": "What is the total transaction amount by payment method?",
+     "right_rows": false,
+     "detail": "1 rows, expected 5",
+     "answer": "```\nSELECT \n    payment_method,\n    SUM(amount) AS txn_amount\nFROM \n    transactions\nGROUP BY \n    payment_method\nORDER BY \n    txn_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "How many transactions failed for each failure reason?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    failure_reason,\n    COUNT(*) AS txn_count\nFROM \n    transactions\nWHERE \n    status = 'failed'\nGROUP BY \n    failure_reason\nORDER BY \n    txn_count DESC\nLIMIT 10;\n```"
+    },
+    {
+     "question": "What is the average balance by account type?",
+     "right_rows": false,
+     "detail": "1 rows, expected 3",
+     "answer": "```\nSELECT account_type, AVG(balance) AS avg_balance\nFROM accounts\nGROUP BY account_type\nORDER BY avg_balance DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "Top 5 merchants by total transaction value",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "WITH merchant_transactions AS (\n  SELECT m.name, SUM(t.amount) AS total_amount\n  FROM merchants m\n  JOIN transactions t ON m.merchant_id = t.merchant_id\n  GROUP BY m.name\n)\nSELECT name, total_amount\nFROM merchant_transactions\nORDER BY total_amount DESC\nLIMIT 5"
+    },
+    {
+     "question": "Which customers have an account balance above the average balance?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH avg_balance AS (\n  SELECT AVG(balance) AS avg_balance\n  FROM accounts\n  WHERE is_active = 1\n)\nSELECT c.customer_id, c.name, c.email\nFROM customers c\nJOIN accounts a ON c.customer_id = a.customer_id\nWHERE a.balance > (SELECT avg_balance FROM avg_balance)\nORDER BY a.balance DESC\n```"
+    },
+    {
+     "question": "Show merchants that have never had a transaction",
+     "right_rows": true,
+     "detail": "no rows, as expected",
+     "answer": "```\nSELECT m.name\nFROM merchants m\nLEFT JOIN transactions t ON m.merchant_id = t.merchant_id\nWHERE t.txn_id IS NULL\nORDER BY m.name\n```"
+    },
+    {
+     "question": "List accounts belonging to customers in the high risk segment",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH high_risk_customers AS (\n  SELECT customer_id\n  FROM customers\n  WHERE risk_segment = 'high'\n)\nSELECT a.account_id, a.account_type, a.balance, a.opened_at\nFROM accounts a\nJOIN high_risk_customers cr ON a.customer_id = cr.customer_id\nORDER BY a.balance DESC;\n```"
+    },
+    {
+     "question": "Find customers whose total transaction amount exceeds 5000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH txn_amounts AS (\n  SELECT \n    c.customer_id,\n    SUM(t.amount) AS total_txn_amount\n  FROM \n    transactions t\n  JOIN \n    accounts a ON t.account_id = a.account_id\n  JOIN \n    customers c ON a.customer_id = c.customer_id\n  GROUP BY \n    c.customer_id\n)\nSELECT \n  c.customer_id,\n  c.name,\n  c.email,\n  c.risk_segment,\n  COALESCE(t.total_txn_amount, 0) AS total_txn_amount\nFROM \n  customers c\nJOIN \n  txn_amounts t ON c.customer_id = t.customer_id\nWHERE \n  t.total_txn_amount > 5000\nORDER BY \n  t.total_txn_amount DESC\nLIMIT 10;\n```"
+    },
+    {
+     "question": "Which city has the most customers?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT city, COUNT(*) AS customer_count\nFROM customers\nGROUP BY city\nORDER BY customer_count DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "Which city has the most merchants?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT city, COUNT(merchant_id) AS merchant_count\nFROM merchants\nGROUP BY city\nORDER BY merchant_count DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "List merchant names in Mumbai",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT name \nFROM merchants \nWHERE city = 'Mumbai' \nORDER BY name \nLIMIT 10;\n```"
+    },
+    {
+     "question": "List customer names in Mumbai",
+     "right_rows": false,
+     "detail": "10 rows, expected 44",
+     "answer": "```sql\nSELECT c.name\nFROM customers c\nWHERE c.city = 'Mumbai'\nORDER BY c.created_at DESC\nLIMIT 10;\n```"
+    }
+   ]
+  },
+  {
+   "prompt": "old prompt",
+   "questions": "holdout",
+   "run": 1,
+   "right": 8,
+   "of": 14,
+   "answers": [
+    {
+     "question": "How many accounts are inactive?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS inactive_accounts FROM accounts WHERE is_active = 0"
+    },
+    {
+     "question": "List the names of customers who are not KYC verified",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH unverified_customers AS (\n  SELECT customer_id, name\n  FROM customers\n  WHERE kyc_verified = 0\n)\nSELECT name\nFROM unverified_customers\nORDER BY customer_id;\n```"
+    },
+    {
+     "question": "What is the largest transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT MAX(amount) AS max_txn_amount FROM transactions"
+    },
+    {
+     "question": "Show the customer name and transaction amount for every failed transaction",
+     "right_rows": false,
+     "detail": "12 rows, expected 15",
+     "answer": "```sql\nWITH failed_transactions AS (\n  SELECT \n    t.account_id,\n    t.merchant_id,\n    t.amount,\n    c.name AS customer_name,\n    t.failure_reason\n  FROM \n    transactions t\n  JOIN \n    customers c ON t.account_id = c.customer_id\n  WHERE \n    t.status = 'failed'\n)\nSELECT \n  customer_name,\n  amount\nFROM \n  failed_transactions\nORDER BY \n  amount DESC;\n```"
+    },
+    {
+     "question": "List each transaction id with its merchant category",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    t.txn_id,\n    m.category AS merchant_category\nFROM \n    transactions t\nJOIN \n    merchants m ON t.merchant_id = m.merchant_id\nORDER BY \n    t.txn_id;\n```"
+    },
+    {
+     "question": "Show the city of the customer for each wallet account",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    c.city,\n    a.account_id,\n    a.balance,\n    a.account_type,\n    a.opened_at\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\nWHERE \n    a.account_type = 'wallet'\nORDER BY \n    c.city;\n```"
+    },
+    {
+     "question": "How many customers are in each risk segment?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH risk_segments AS (\n  SELECT risk_segment, COUNT(*) AS count\n  FROM customers\n  GROUP BY risk_segment\n)\nSELECT risk_segment, count\nFROM risk_segments\nORDER BY count DESC\nLIMIT 3;\n```"
+    },
+    {
+     "question": "What is the total amount of successful transactions per merchant category?",
+     "right_rows": false,
+     "detail": "1 rows, expected 8",
+     "answer": "```\nWITH successful_transactions AS (\n  SELECT \n    m.category,\n    SUM(t.amount) AS total_amount\n  FROM \n    transactions t\n  JOIN \n    merchants m ON t.merchant_id = m.merchant_id\n  WHERE \n    t.status = 'success'\n  GROUP BY \n    m.category\n)\nSELECT \n  category,\n  total_amount\nFROM \n  successful_transactions\nORDER BY \n  total_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "What is the total balance by account type?",
+     "right_rows": false,
+     "detail": "1 rows, expected 3",
+     "answer": "```\nSELECT \n    account_type,\n    SUM(balance) AS balance_sum\nFROM \n    accounts\nGROUP BY \n    account_type\nORDER BY \n    balance_sum DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "How many customers have never made a transaction?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers WHERE customer_id NOT IN ( SELECT customer_id FROM transactions )"
+    },
+    {
+     "question": "How many transactions are larger than the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH avg_txn AS (\n  SELECT AVG(amount) AS avg_amount\n  FROM transactions\n)\nSELECT COUNT(*) AS txn_count\nFROM transactions\nWHERE amount > (SELECT avg_amount FROM avg_txn);\n```"
+    },
+    {
+     "question": "Which merchant has the highest total transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  m.name AS merchant_name,\n  SUM(t.amount) AS total_amount\nFROM \n  transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\nGROUP BY \n  m.name\nORDER BY \n  total_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "What is the total balance held by customers in Delhi?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "WITH customer_balances AS (\n  SELECT \n    c.customer_id,\n    c.name,\n    c.email,\n    c.city,\n    SUM(a.balance) AS total_balance\n  FROM \n    accounts a\n  JOIN \n    customers c ON a.customer_id = c.customer_id\n  WHERE \n    c.city = 'Delhi'\n  GROUP BY \n    c.customer_id, c.name, c.email, c.city\n)\nSELECT \n  total_balance\nFROM \n  customer_balances\nORDER BY \n  total_balance DESC\nLIMIT 1"
+    },
+    {
+     "question": "How many transactions were made at merchants in Bengaluru?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(DISTINCT T1.merchant_id) AS txn_count \nFROM transactions T1 \nJOIN merchants T2 ON T1.merchant_id = T2.merchant_id \nWHERE T2.city = 'Bengaluru'"
+    }
+   ]
+  },
+  {
+   "prompt": "old prompt",
+   "questions": "holdout",
+   "run": 2,
+   "right": 8,
+   "of": 14,
+   "answers": [
+    {
+     "question": "How many accounts are inactive?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS inactive_accounts FROM accounts WHERE is_active = 0"
+    },
+    {
+     "question": "List the names of customers who are not KYC verified",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH unverified_customers AS (\n  SELECT customer_id, name\n  FROM customers\n  WHERE kyc_verified = 0\n)\nSELECT name\nFROM unverified_customers\nORDER BY customer_id;\n```"
+    },
+    {
+     "question": "What is the largest transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT MAX(amount) AS max_txn_amount FROM transactions"
+    },
+    {
+     "question": "Show the customer name and transaction amount for every failed transaction",
+     "right_rows": false,
+     "detail": "12 rows, expected 15",
+     "answer": "```sql\nWITH failed_transactions AS (\n  SELECT \n    t.account_id,\n    t.merchant_id,\n    t.amount,\n    c.name AS customer_name,\n    t.failure_reason\n  FROM \n    transactions t\n  JOIN \n    customers c ON t.account_id = c.customer_id\n  WHERE \n    t.status = 'failed'\n)\nSELECT \n  customer_name,\n  amount\nFROM \n  failed_transactions\nORDER BY \n  amount DESC;\n```"
+    },
+    {
+     "question": "List each transaction id with its merchant category",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    t.txn_id,\n    m.category AS merchant_category\nFROM \n    transactions t\nJOIN \n    merchants m ON t.merchant_id = m.merchant_id\nORDER BY \n    t.txn_id;\n```"
+    },
+    {
+     "question": "Show the city of the customer for each wallet account",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    c.city,\n    a.account_id,\n    a.balance,\n    a.account_type,\n    a.opened_at\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\nWHERE \n    a.account_type = 'wallet'\nORDER BY \n    c.city;\n```"
+    },
+    {
+     "question": "How many customers are in each risk segment?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH risk_segments AS (\n  SELECT risk_segment, COUNT(*) AS count\n  FROM customers\n  GROUP BY risk_segment\n)\nSELECT risk_segment, count\nFROM risk_segments\nORDER BY count DESC\nLIMIT 3;\n```"
+    },
+    {
+     "question": "What is the total amount of successful transactions per merchant category?",
+     "right_rows": false,
+     "detail": "1 rows, expected 8",
+     "answer": "```\nWITH successful_transactions AS (\n  SELECT \n    m.category,\n    SUM(t.amount) AS total_amount\n  FROM \n    transactions t\n  JOIN \n    merchants m ON t.merchant_id = m.merchant_id\n  WHERE \n    t.status = 'success'\n  GROUP BY \n    m.category\n)\nSELECT \n  category,\n  total_amount\nFROM \n  successful_transactions\nORDER BY \n  total_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "What is the total balance by account type?",
+     "right_rows": false,
+     "detail": "1 rows, expected 3",
+     "answer": "```\nSELECT \n    account_type,\n    SUM(balance) AS balance_sum\nFROM \n    accounts\nGROUP BY \n    account_type\nORDER BY \n    balance_sum DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "How many customers have never made a transaction?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers WHERE customer_id NOT IN ( SELECT customer_id FROM transactions )"
+    },
+    {
+     "question": "How many transactions are larger than the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH avg_txn AS (\n  SELECT AVG(amount) AS avg_amount\n  FROM transactions\n)\nSELECT COUNT(*) AS txn_count\nFROM transactions\nWHERE amount > (SELECT avg_amount FROM avg_txn);\n```"
+    },
+    {
+     "question": "Which merchant has the highest total transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  m.name AS merchant_name,\n  SUM(t.amount) AS total_amount\nFROM \n  transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\nGROUP BY \n  m.name\nORDER BY \n  total_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "What is the total balance held by customers in Delhi?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "WITH customer_balances AS (\n  SELECT \n    c.customer_id,\n    c.name,\n    c.email,\n    c.city,\n    SUM(a.balance) AS total_balance\n  FROM \n    accounts a\n  JOIN \n    customers c ON a.customer_id = c.customer_id\n  WHERE \n    c.city = 'Delhi'\n  GROUP BY \n    c.customer_id, c.name, c.email, c.city\n)\nSELECT \n  total_balance\nFROM \n  customer_balances\nORDER BY \n  total_balance DESC\nLIMIT 1"
+    },
+    {
+     "question": "How many transactions were made at merchants in Bengaluru?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(DISTINCT T1.merchant_id) AS txn_count \nFROM transactions T1 \nJOIN merchants T2 ON T1.merchant_id = T2.merchant_id \nWHERE T2.city = 'Bengaluru'"
+    }
+   ]
+  },
+  {
+   "prompt": "new prompt",
+   "questions": "golden",
+   "run": 1,
+   "right": 18,
+   "of": 20,
+   "answers": [
+    {
+     "question": "How many customers are there?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers"
+    },
+    {
+     "question": "List all merchant categories",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT DISTINCT category FROM merchants"
+    },
+    {
+     "question": "Show all accounts with balance over 1000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_id,\n    a.customer_id,\n    a.account_type,\n    a.balance,\n    a.is_active,\n    a.opened_at\nFROM \n    accounts a\nWHERE \n    a.balance > 1000;\n```"
+    },
+    {
+     "question": "What is the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT AVG(amount) AS avg_txn_amount FROM transactions"
+    },
+    {
+     "question": "List each customer's name with their account balance",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    c.name AS customer_name,\n    a.balance AS account_balance\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\n```"
+    },
+    {
+     "question": "Show transaction amount and merchant name for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    t.amount AS txn_amount,\n    m.name AS merchant_name\nFROM \n    transactions t\nJOIN \n    merchants m ON t.merchant_id = m.merchant_id\n```"
+    },
+    {
+     "question": "List customers and the number of accounts they have",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    c.customer_id,\n    c.name,\n    COUNT(DISTINCT a.account_id) AS txn_count\nFROM \n    customers c\nJOIN \n    accounts a ON c.customer_id = a.customer_id\nGROUP BY \n    c.customer_id, c.name\nORDER BY \n    txn_count DESC;\n```"
+    },
+    {
+     "question": "Show account type and transaction status for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_type,\n    t.status\nFROM \n    transactions t\nJOIN \n    accounts a ON t.account_id = a.account_id\n```"
+    },
+    {
+     "question": "What is the total transaction amount by payment method?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    payment_method,\n    SUM(amount) AS total_amount\nFROM \n    transactions\nGROUP BY \n    payment_method\nORDER BY \n    total_amount DESC;\n```"
+    },
+    {
+     "question": "How many transactions failed for each failure reason?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    failure_reason,\n    COUNT(*) AS txn_count\nFROM \n    transactions\nWHERE \n    status = 'failed'\nGROUP BY \n    failure_reason\nORDER BY \n    txn_count DESC;\n```"
+    },
+    {
+     "question": "What is the average balance by account type?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT account_type, AVG(balance) AS avg_balance\nFROM accounts\nGROUP BY account_type\nORDER BY avg_balance DESC;\n```"
+    },
+    {
+     "question": "Top 5 merchants by total transaction value",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH txn_summary AS (\n  SELECT \n    m.name AS merchant_name,\n    SUM(t.amount) AS total_txn_value\n  FROM \n    transactions t\n  JOIN \n    merchants m ON t.merchant_id = m.merchant_id\n  GROUP BY \n    m.name\n),\nranked_merchants AS (\n  SELECT \n    merchant_name,\n    total_txn_value,\n    ROW_NUMBER() OVER (ORDER BY total_txn_value DESC) AS txn_rank\n  FROM \n    txn_summary\n)\nSELECT \n  merchant_name,\n  total_txn_value\nFROM \n  ranked_merchants\nWHERE \n  txn_rank <= 5\nORDER BY \n  total_txn_value DESC;\n```"
+    },
+    {
+     "question": "Which customers have an account balance above the average balance?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  c.customer_id, \n  c.name, \n  c.email, \n  c.kyc_verified, \n  c.risk_segment, \n  c.created_at\nFROM \n  customers c\nJOIN \n  accounts a ON c.customer_id = a.customer_id\nWHERE \n  a.balance > (SELECT AVG(balance) FROM accounts)\nORDER BY \n  c.risk_segment;\n```"
+    },
+    {
+     "question": "Show merchants that have never had a transaction",
+     "right_rows": true,
+     "detail": "no rows, as expected",
+     "answer": "```sql\nSELECT m.*\nFROM merchants m\nLEFT JOIN transactions t ON m.merchant_id = t.merchant_id\nWHERE t.txn_id IS NULL\n```"
+    },
+    {
+     "question": "List accounts belonging to customers in the high risk segment",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH high_risk_customers AS (\n  SELECT customer_id\n  FROM customers\n  WHERE risk_segment = 'high'\n)\nSELECT a.*\nFROM accounts a\nJOIN high_risk_customers cr ON a.customer_id = cr.customer_id;\n```"
+    },
+    {
+     "question": "Find customers whose total transaction amount exceeds 5000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH txn_amounts AS (\n  SELECT \n    c.customer_id,\n    SUM(t.amount) AS total_txn_amount\n  FROM \n    transactions t\n  JOIN \n    accounts a ON t.account_id = a.account_id\n  JOIN \n    customers c ON a.customer_id = c.customer_id\n  GROUP BY \n    c.customer_id\n)\nSELECT \n  c.customer_id,\n  c.name,\n  c.email,\n  c.risk_segment,\n  COALESCE(t.total_txn_amount, 0) AS total_txn_amount\nFROM \n  customers c\nJOIN \n  txn_amounts t ON c.customer_id = t.customer_id\nWHERE \n  t.total_txn_amount > 5000\nORDER BY \n  total_txn_amount DESC;\n```"
+    },
+    {
+     "question": "Which city has the most customers?",
+     "right_rows": false,
+     "detail": "10 rows, expected 1",
+     "answer": "```\nSELECT city, COUNT(*) AS customer_count\nFROM customers\nGROUP BY city\nORDER BY customer_count DESC\n```"
+    },
+    {
+     "question": "Which city has the most merchants?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT city, COUNT(merchant_id) AS merchant_count\nFROM merchants\nGROUP BY city\nORDER BY merchant_count DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "List merchant names in Mumbai",
+     "right_rows": false,
+     "detail": "20 rows, expected 2",
+     "answer": "SELECT DISTINCT m.name FROM merchants m JOIN customers c ON m.city = c.city"
+    },
+    {
+     "question": "List customer names in Mumbai",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT c.name\nFROM customers c\nWHERE c.city = 'Mumbai';\n```"
+    }
+   ]
+  },
+  {
+   "prompt": "new prompt",
+   "questions": "golden",
+   "run": 2,
+   "right": 18,
+   "of": 20,
+   "answers": [
+    {
+     "question": "How many customers are there?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers"
+    },
+    {
+     "question": "List all merchant categories",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT DISTINCT category FROM merchants"
+    },
+    {
+     "question": "Show all accounts with balance over 1000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_id,\n    a.customer_id,\n    a.account_type,\n    a.balance,\n    a.is_active,\n    a.opened_at\nFROM \n    accounts a\nWHERE \n    a.balance > 1000;\n```"
+    },
+    {
+     "question": "What is the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT AVG(amount) AS avg_txn_amount FROM transactions"
+    },
+    {
+     "question": "List each customer's name with their account balance",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    c.name AS customer_name,\n    a.balance AS account_balance\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\n```"
+    },
+    {
+     "question": "Show transaction amount and merchant name for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    t.amount AS txn_amount,\n    m.name AS merchant_name\nFROM \n    transactions t\nJOIN \n    merchants m ON t.merchant_id = m.merchant_id\n```"
+    },
+    {
+     "question": "List customers and the number of accounts they have",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    c.customer_id,\n    c.name,\n    COUNT(DISTINCT a.account_id) AS txn_count\nFROM \n    customers c\nJOIN \n    accounts a ON c.customer_id = a.customer_id\nGROUP BY \n    c.customer_id, c.name\nORDER BY \n    txn_count DESC;\n```"
+    },
+    {
+     "question": "Show account type and transaction status for each transaction",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_type,\n    t.status\nFROM \n    transactions t\nJOIN \n    accounts a ON t.account_id = a.account_id\n```"
+    },
+    {
+     "question": "What is the total transaction amount by payment method?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    payment_method,\n    SUM(amount) AS total_amount\nFROM \n    transactions\nGROUP BY \n    payment_method\nORDER BY \n    total_amount DESC;\n```"
+    },
+    {
+     "question": "How many transactions failed for each failure reason?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    failure_reason,\n    COUNT(*) AS txn_count\nFROM \n    transactions\nWHERE \n    status = 'failed'\nGROUP BY \n    failure_reason\nORDER BY \n    txn_count DESC;\n```"
+    },
+    {
+     "question": "What is the average balance by account type?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT account_type, AVG(balance) AS avg_balance\nFROM accounts\nGROUP BY account_type\nORDER BY avg_balance DESC;\n```"
+    },
+    {
+     "question": "Top 5 merchants by total transaction value",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH txn_summary AS (\n  SELECT \n    m.name AS merchant_name,\n    SUM(t.amount) AS total_txn_value\n  FROM \n    transactions t\n  JOIN \n    merchants m ON t.merchant_id = m.merchant_id\n  GROUP BY \n    m.name\n),\nranked_merchants AS (\n  SELECT \n    merchant_name,\n    total_txn_value,\n    ROW_NUMBER() OVER (ORDER BY total_txn_value DESC) AS txn_rank\n  FROM \n    txn_summary\n)\nSELECT \n  merchant_name,\n  total_txn_value\nFROM \n  ranked_merchants\nWHERE \n  txn_rank <= 5\nORDER BY \n  total_txn_value DESC;\n```"
+    },
+    {
+     "question": "Which customers have an account balance above the average balance?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  c.customer_id, \n  c.name, \n  c.email, \n  c.kyc_verified, \n  c.risk_segment, \n  c.created_at\nFROM \n  customers c\nJOIN \n  accounts a ON c.customer_id = a.customer_id\nWHERE \n  a.balance > (SELECT AVG(balance) FROM accounts)\nORDER BY \n  c.risk_segment;\n```"
+    },
+    {
+     "question": "Show merchants that have never had a transaction",
+     "right_rows": true,
+     "detail": "no rows, as expected",
+     "answer": "```sql\nSELECT m.*\nFROM merchants m\nLEFT JOIN transactions t ON m.merchant_id = t.merchant_id\nWHERE t.txn_id IS NULL\n```"
+    },
+    {
+     "question": "List accounts belonging to customers in the high risk segment",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nWITH high_risk_customers AS (\n  SELECT customer_id\n  FROM customers\n  WHERE risk_segment = 'high'\n)\nSELECT a.*\nFROM accounts a\nJOIN high_risk_customers cr ON a.customer_id = cr.customer_id;\n```"
+    },
+    {
+     "question": "Find customers whose total transaction amount exceeds 5000",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH txn_amounts AS (\n  SELECT \n    c.customer_id,\n    SUM(t.amount) AS total_txn_amount\n  FROM \n    transactions t\n  JOIN \n    accounts a ON t.account_id = a.account_id\n  JOIN \n    customers c ON a.customer_id = c.customer_id\n  GROUP BY \n    c.customer_id\n)\nSELECT \n  c.customer_id,\n  c.name,\n  c.email,\n  c.risk_segment,\n  COALESCE(t.total_txn_amount, 0) AS total_txn_amount\nFROM \n  customers c\nJOIN \n  txn_amounts t ON c.customer_id = t.customer_id\nWHERE \n  t.total_txn_amount > 5000\nORDER BY \n  total_txn_amount DESC;\n```"
+    },
+    {
+     "question": "Which city has the most customers?",
+     "right_rows": false,
+     "detail": "10 rows, expected 1",
+     "answer": "```\nSELECT city, COUNT(*) AS customer_count\nFROM customers\nGROUP BY city\nORDER BY customer_count DESC\n```"
+    },
+    {
+     "question": "Which city has the most merchants?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT city, COUNT(merchant_id) AS merchant_count\nFROM merchants\nGROUP BY city\nORDER BY merchant_count DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "List merchant names in Mumbai",
+     "right_rows": false,
+     "detail": "20 rows, expected 2",
+     "answer": "SELECT DISTINCT m.name FROM merchants m JOIN customers c ON m.city = c.city"
+    },
+    {
+     "question": "List customer names in Mumbai",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT c.name\nFROM customers c\nWHERE c.city = 'Mumbai';\n```"
+    }
+   ]
+  },
+  {
+   "prompt": "new prompt",
+   "questions": "holdout",
+   "run": 1,
+   "right": 11,
+   "of": 14,
+   "answers": [
+    {
+     "question": "How many accounts are inactive?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS inactive_accounts FROM accounts WHERE is_active = 0"
+    },
+    {
+     "question": "List the names of customers who are not KYC verified",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT c.name\nFROM customers c\nWHERE c.kyc_verified = 0;\n```"
+    },
+    {
+     "question": "What is the largest transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT MAX(amount) AS max_txn_amount FROM transactions"
+    },
+    {
+     "question": "Show the customer name and transaction amount for every failed transaction",
+     "right_rows": false,
+     "detail": "12 rows, expected 15",
+     "answer": "```sql\nSELECT \n    c.name AS customer_name,\n    t.amount\nFROM \n    transactions t\nJOIN \n    customers c ON t.account_id = c.customer_id\nWHERE \n    t.status = 'failed';\n```"
+    },
+    {
+     "question": "List each transaction id with its merchant category",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT txn_id, m.category\nFROM transactions t\nJOIN merchants m ON t.merchant_id = m.merchant_id\n```"
+    },
+    {
+     "question": "Show the city of the customer for each wallet account",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_id,\n    a.customer_id,\n    a.account_type,\n    a.balance,\n    a.is_active,\n    a.opened_at,\n    c.city\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\nWHERE \n    a.account_type = 'wallet'\n```"
+    },
+    {
+     "question": "How many customers are in each risk segment?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    risk_segment,\n    COUNT(*) AS txn_count\nFROM \n    customers\nGROUP BY \n    risk_segment\nORDER BY \n    txn_count DESC;\n```"
+    },
+    {
+     "question": "What is the total amount of successful transactions per merchant category?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH successful_transactions AS (\n  SELECT m.category, SUM(t.amount) AS total_amount\n  FROM transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\n  WHERE t.status = 'success'\n  GROUP BY m.category\n)\nSELECT category, total_amount\nFROM successful_transactions\nORDER BY total_amount DESC;\n```"
+    },
+    {
+     "question": "What is the total balance by account type?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    account_type,\n    SUM(balance) AS balance_sum\nFROM \n    accounts\nGROUP BY \n    account_type\nORDER BY \n    balance_sum DESC;\n```"
+    },
+    {
+     "question": "How many customers have never made a transaction?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers WHERE customer_id NOT IN ( SELECT account_id FROM transactions )"
+    },
+    {
+     "question": "How many transactions are larger than the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT COUNT(*) AS txn_count\nFROM transactions\nWHERE amount > (\n    SELECT AVG(amount)\n    FROM transactions\n)\n```"
+    },
+    {
+     "question": "Which merchant has the highest total transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  m.name AS merchant_name,\n  SUM(t.amount) AS total_amount\nFROM \n  transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\nGROUP BY \n  m.name\nORDER BY \n  total_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "What is the total balance held by customers in Delhi?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT SUM(a.balance) AS total_balance\nFROM accounts a\nJOIN customers c ON a.customer_id = c.customer_id\nJOIN merchants m ON c.city = m.city\nWHERE c.city = 'Delhi';\n```"
+    },
+    {
+     "question": "How many transactions were made at merchants in Bengaluru?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(DISTINCT T1.merchant_id) AS txn_count FROM transactions AS T1 INNER JOIN merchants AS T2 ON T1.merchant_id = T2.merchant_id WHERE T2.city = 'Bengaluru'"
+    }
+   ]
+  },
+  {
+   "prompt": "new prompt",
+   "questions": "holdout",
+   "run": 2,
+   "right": 11,
+   "of": 14,
+   "answers": [
+    {
+     "question": "How many accounts are inactive?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT COUNT(*) AS inactive_accounts FROM accounts WHERE is_active = 0"
+    },
+    {
+     "question": "List the names of customers who are not KYC verified",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT c.name\nFROM customers c\nWHERE c.kyc_verified = 0;\n```"
+    },
+    {
+     "question": "What is the largest transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "SELECT MAX(amount) AS max_txn_amount FROM transactions"
+    },
+    {
+     "question": "Show the customer name and transaction amount for every failed transaction",
+     "right_rows": false,
+     "detail": "12 rows, expected 15",
+     "answer": "```sql\nSELECT \n    c.name AS customer_name,\n    t.amount\nFROM \n    transactions t\nJOIN \n    customers c ON t.account_id = c.customer_id\nWHERE \n    t.status = 'failed';\n```"
+    },
+    {
+     "question": "List each transaction id with its merchant category",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT txn_id, m.category\nFROM transactions t\nJOIN merchants m ON t.merchant_id = m.merchant_id\n```"
+    },
+    {
+     "question": "Show the city of the customer for each wallet account",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    a.account_id,\n    a.customer_id,\n    a.account_type,\n    a.balance,\n    a.is_active,\n    a.opened_at,\n    c.city\nFROM \n    accounts a\nJOIN \n    customers c ON a.customer_id = c.customer_id\nWHERE \n    a.account_type = 'wallet'\n```"
+    },
+    {
+     "question": "How many customers are in each risk segment?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT \n    risk_segment,\n    COUNT(*) AS txn_count\nFROM \n    customers\nGROUP BY \n    risk_segment\nORDER BY \n    txn_count DESC;\n```"
+    },
+    {
+     "question": "What is the total amount of successful transactions per merchant category?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nWITH successful_transactions AS (\n  SELECT m.category, SUM(t.amount) AS total_amount\n  FROM transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\n  WHERE t.status = 'success'\n  GROUP BY m.category\n)\nSELECT category, total_amount\nFROM successful_transactions\nORDER BY total_amount DESC;\n```"
+    },
+    {
+     "question": "What is the total balance by account type?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n    account_type,\n    SUM(balance) AS balance_sum\nFROM \n    accounts\nGROUP BY \n    account_type\nORDER BY \n    balance_sum DESC;\n```"
+    },
+    {
+     "question": "How many customers have never made a transaction?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(*) AS txn_count FROM customers WHERE customer_id NOT IN ( SELECT account_id FROM transactions )"
+    },
+    {
+     "question": "How many transactions are larger than the average transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```sql\nSELECT COUNT(*) AS txn_count\nFROM transactions\nWHERE amount > (\n    SELECT AVG(amount)\n    FROM transactions\n)\n```"
+    },
+    {
+     "question": "Which merchant has the highest total transaction amount?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT \n  m.name AS merchant_name,\n  SUM(t.amount) AS total_amount\nFROM \n  transactions t\n  JOIN merchants m ON t.merchant_id = m.merchant_id\nGROUP BY \n  m.name\nORDER BY \n  total_amount DESC\nLIMIT 1;\n```"
+    },
+    {
+     "question": "What is the total balance held by customers in Delhi?",
+     "right_rows": true,
+     "detail": "right rows",
+     "answer": "```\nSELECT SUM(a.balance) AS total_balance\nFROM accounts a\nJOIN customers c ON a.customer_id = c.customer_id\nJOIN merchants m ON c.city = m.city\nWHERE c.city = 'Delhi';\n```"
+    },
+    {
+     "question": "How many transactions were made at merchants in Bengaluru?",
+     "right_rows": false,
+     "detail": "right number of rows, wrong values",
+     "answer": "SELECT COUNT(DISTINCT T1.merchant_id) AS txn_count FROM transactions AS T1 INNER JOIN merchants AS T2 ON T1.merchant_id = T2.merchant_id WHERE T2.city = 'Bengaluru'"
+    }
+   ]
+  }
+ ]
+}
