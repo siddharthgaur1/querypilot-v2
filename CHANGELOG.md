@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+2026-12-23:
+
+- Pull requests that edit the prompt run the old and new versions against each other on `llama3.2` with llm-regressor (`.github/workflows/prompt-regression.yml`, `eval/prompt_regression.py`).
+
 2026-09-28:
 
 - Few-shot history (Chroma `history__<db>`) is indexed only when a user marks a query correct via `POST /feedback` (rating 1). Previously every query that executed was indexed, so wrong-but-valid SQL became a few-shot example.

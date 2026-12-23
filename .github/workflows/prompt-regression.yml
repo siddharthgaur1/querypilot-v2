@@ -1,0 +1,66 @@
+# Runs the old and the new prompt on the same free local model, and fails when the
+# new one breaks a check. No API key.
+name: Prompt regression
+
+on:
+  pull_request:
+    paths:
+      - querypilot_v2/core/agent.py
+      - eval/prompt_regression.py
+      - .github/workflows/prompt-regression.yml
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: prompt-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # HEAD is the merge commit, HEAD^1 the base branch
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Extract both prompts and build the suite
+        run: |
+          git show HEAD^1:querypilot_v2/core/agent.py > /tmp/base_agent.py
+          PYTHONPATH=. python eval/prompt_regression.py /tmp/base_agent.py querypilot_v2/core/agent.py prompt-check
+
+      - name: Start llama3.2 at temperature 0
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          timeout 60 sh -c 'until ollama list >/dev/null 2>&1; do sleep 1; done'
+          ollama pull llama3.2 2>&1 | tail -1
+          printf 'FROM llama3.2\nPARAMETER temperature 0\nPARAMETER num_ctx 4096\n' > /tmp/Modelfile
+          ollama create querypilot-check -f /tmp/Modelfile 2>&1 | tail -1
+
+      # Pinned to a commit: the first one where the Action installs from its own
+      # checkout. Move to the v0.2.1 tag once it is released.
+      - uses: siddharthgaur1/llm-regressor@bab72a253d55b55d2349b8c257f81cdb6377ae6a
+        with:
+          suite: prompt-check/suite.yaml
+          baseline: ollama/querypilot-check
+          baseline-prompt: prompt-check/baseline.txt
+          candidate-prompt: prompt-check/candidate.txt
+          extras: litellm
+          # A fork's token cannot comment, and that must not fail the check.
+          comment-on-pr: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+
+      - name: Show every answer
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          for r in json.load(open("llm-regressor-report.json"))["regressions"]:
+              print(f"## {r['test_id']}: {r['severity']} {r['message']}")
+              print("old:", r.get("baseline_response"), "\nnew:", r.get("candidate_response"))
+          PY
