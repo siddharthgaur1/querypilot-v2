@@ -33,7 +33,7 @@ jobs:
       - name: Extract both prompts and build the suite
         run: |
           git show HEAD^1:querypilot_v2/core/agent.py > /tmp/base_agent.py
-          PYTHONPATH=. python eval/prompt_regression.py /tmp/base_agent.py querypilot_v2/core/agent.py prompt-check
+          PYTHONPATH=. python eval/prompt_regression.py prepare /tmp/base_agent.py querypilot_v2/core/agent.py prompt-check
 
       - name: Start llama3.2 at temperature 0
         run: |
@@ -54,6 +54,15 @@ jobs:
           extras: litellm
           # A fork's token cannot comment, and that must not fail the check.
           comment-on-pr: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+
+      # Also runs when the text checks fail, so both results are visible.
+      - name: Run both answers on the demo database
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          PYTHONPATH=. python eval/prompt_regression.py score querypilot_v2/core/agent.py llm-regressor-report.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Show every answer
         if: always()

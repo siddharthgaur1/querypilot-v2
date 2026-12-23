@@ -1,22 +1,27 @@
 """Prepare the inputs for llm-regressor: does a changed prompt still produce the right SQL?
 
-    python eval/prompt_regression.py BASE_AGENT_PY PR_AGENT_PY OUT_DIR
+    python eval/prompt_regression.py prepare BASE_AGENT_PY PR_AGENT_PY OUT_DIR
+    python eval/prompt_regression.py score PR_AGENT_PY REPORT_JSON
 
-Writes baseline.txt and candidate.txt (the system prompt from each version of
-core/agent.py) and suite.yaml. .github/workflows/prompt-regression.yml runs both
-prompts on the same model and fails if the new one breaks a check.
-
-The checks read the SQL text and do not run it, so they catch lost structure (prose
-instead of SQL, a wrong table, a missing GROUP BY), not every wrong answer.
+`prepare` writes baseline.txt and candidate.txt (the system prompt from each version
+of core/agent.py) and suite.yaml, which llm-regressor runs on one model. Its checks
+read the SQL text only: SQL that joins a table which does not exist can pass them.
+So `score` then runs both answers on the demo database, compares the rows with a
+correct query's, and exits 1 if the old prompt got a question right and the new one
+does not.
 """
 from __future__ import annotations
 
 import ast
 import json
+import re
+import sqlite3
 import sys
+from collections import Counter
+from itertools import permutations
 from pathlib import Path
 
-from querypilot_v2.core.db import table_chunks
+from querypilot_v2.core.db import execute, table_chunks
 
 DB_PATH = "data/fintech.db"
 
@@ -44,20 +49,20 @@ CASES = [
 SQL_ONLY = r"\A\s*(```(sql)?\s*)?(SELECT|WITH)\b"  # agent._extract_sql removes a fence, so allow one
 
 
-def load_prompt(agent_py: str):
-    """SYSTEM_PROMPT and _build_prompt from one version of agent.py.
+def load_agent(agent_py: str) -> dict:
+    """SYSTEM_PROMPT, _build_prompt and _extract_sql from one version of agent.py.
 
     Read from source, because importing agent.py would pull in Chroma and the
     embedding model, and the base branch's copy is not importable at all.
     """
     wanted = [
         node for node in ast.parse(Path(agent_py).read_text(encoding="utf-8")).body
-        if (isinstance(node, ast.FunctionDef) and node.name == "_build_prompt")
+        if (isinstance(node, ast.FunctionDef) and node.name in ("_build_prompt", "_extract_sql"))
         or (isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "SYSTEM_PROMPT")
     ]
-    namespace: dict = {}
+    namespace: dict = {"re": re}
     exec(compile(ast.Module(wanted, []), agent_py, "exec"), namespace)  # noqa: S102 - our own source
-    return namespace["SYSTEM_PROMPT"], namespace["_build_prompt"]
+    return namespace
 
 
 def build_suite(build_prompt) -> dict:
@@ -77,15 +82,52 @@ def build_suite(build_prompt) -> dict:
     ]}
 
 
-def main(base_agent: str, pr_agent: str, out_dir: str) -> None:
+def answers(sql: str, reference: str) -> bool:
+    """Whether sql returns the reference's rows. Row order, column order and extra columns are ignored."""
+    def rows(query):
+        found = execute(query, DB_PATH, 100_000, 10)[1]
+        return [tuple(round(v, 6) if isinstance(v, float) else v for v in row) for row in found]
+
+    expected = rows(reference)
+    try:
+        actual = rows(sql)
+    except (sqlite3.Error, sqlite3.Warning):
+        return False
+    if len(actual) != len(expected):
+        return False
+    return any(
+        Counter(tuple(row[i] for i in columns) for row in actual) == Counter(expected)
+        for columns in permutations(range(len(actual[0])), len(expected[0]))
+    )
+
+
+def score(pr_agent: str, report_json: str) -> int:
+    extract = load_agent(pr_agent)["_extract_sql"]
+    tests = {r["test_id"]: r for r in json.loads(Path(report_json).read_text(encoding="utf-8"))["regressions"]}
+    broken = []
+    print("### Do the answers return the right rows?\n\n| Question | Old prompt | New prompt |\n|---|---|---|")
+    for case_id, question, _, reference in CASES:
+        old, new = (
+            answers(extract(tests[case_id][side]), reference)
+            for side in ("baseline_response", "candidate_response")
+        )
+        print(f"| {question} | {'right' if old else 'wrong'} | {'right' if new else 'wrong'} |")
+        if old and not new:
+            broken.append(case_id)
+    print(f"\nBroken by the new prompt: {', '.join(broken) or 'none'}")
+    return 1 if broken else 0
+
+
+def prepare(base_agent: str, pr_agent: str, out_dir: str) -> int:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "baseline.txt").write_text(load_prompt(base_agent)[0], encoding="utf-8")
-    prompt, build_prompt = load_prompt(pr_agent)
-    (out / "candidate.txt").write_text(prompt, encoding="utf-8")
+    (out / "baseline.txt").write_text(load_agent(base_agent)["SYSTEM_PROMPT"], encoding="utf-8")
+    agent = load_agent(pr_agent)
+    (out / "candidate.txt").write_text(agent["SYSTEM_PROMPT"], encoding="utf-8")
     # JSON is valid YAML, which saves a dependency.
-    (out / "suite.yaml").write_text(json.dumps(build_suite(build_prompt), indent=2), encoding="utf-8")
+    (out / "suite.yaml").write_text(json.dumps(build_suite(agent["_build_prompt"]), indent=2), encoding="utf-8")
+    return 0
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    raise SystemExit({"prepare": prepare, "score": score}[sys.argv[1]](*sys.argv[2:]))

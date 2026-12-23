@@ -244,11 +244,14 @@ basename, and the script's `fintech` default would retrieve no schema at all.
 
 A pull request that edits [`agent.py`](querypilot_v2/core/agent.py) runs the old and the new prompt on
 the same model (`llama3.2` on the runner's CPU, temperature 0, no key), using
-[llm-regressor](https://github.com/siddharthgaur1/llm-regressor). If the new prompt breaks one of the
-checks on [six questions](eval/prompt_regression.py), the check fails and a comment shows which one.
+[llm-regressor](https://github.com/siddharthgaur1/llm-regressor). It asks [six questions](eval/prompt_regression.py) and
+fails in two cases:
 
-The checks read the SQL text and do not run it. They catch a prompt that starts returning prose, uses
-the wrong table or drops a `GROUP BY`, but not every query that returns wrong rows.
+- the new prompt breaks a check on the SQL text, such as answering in prose or dropping a `GROUP BY`;
+- the old prompt's query returned the right rows from the demo database and the new prompt's does not.
+
+Six questions on a small model show that a prompt got worse, not that it is good. In the first run the
+model joined a `cities` table that does not exist, and the text checks alone let that through.
 
 ## Limitations
 
