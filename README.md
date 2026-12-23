@@ -198,26 +198,26 @@ All 20 questions in `eval/golden_set.json` (4 per category), one run, no
 Anthropic key. Raw output with every generated SQL string and per-question
 latency: [`eval/results/2026-09-13-ollama-llama3.2.json`](eval/results/2026-09-13-ollama-llama3.2.json).
 
-| Category | n | Exact match | Execution success |
-|---|---|---|---|
-| single_table | 4 | 0.0% | 100.0% |
-| join | 4 | 25.0% | 75.0% |
-| aggregation | 4 | 0.0% | 100.0% |
-| subquery | 4 | 0.0% | 100.0% |
-| ambiguous_column | 4 | 0.0% | 100.0% |
-| **overall** | **20** | **5.0%** | **95.0%** |
+| Category | n | Right rows | Exact match | Execution success |
+|---|---|---|---|---|
+| single_table | 4 | 100.0% | 0.0% | 100.0% |
+| join | 4 | 75.0% | 25.0% | 75.0% |
+| aggregation | 4 | 75.0% | 0.0% | 100.0% |
+| subquery | 4 | 50.0% | 0.0% | 100.0% |
+| ambiguous_column | 4 | 75.0% | 0.0% | 100.0% |
+| **overall** | **20** | **75.0%** | **5.0%** | **95.0%** |
 
 How to read it:
 
-- **Exact match is a string comparison** (whitespace/case/trailing `;`
-  normalised), not SQL equivalence. Most misses are the model following this
-  repo's own prompt rule to alias aggregates — `SELECT COUNT(*) AS txn_count
-  FROM customers` against `SELECT COUNT(*) FROM customers` scores as a miss.
-  5.0% is a floor on correctness, not an estimate of it.
+- **Right rows is the one to read.** The generated and the reference query both run on the demo
+  database, and their rows are compared ([`eval/row_match.py`](eval/row_match.py)). Row order, column
+  order and extra columns are ignored. It was added on 2026-12-23 and applied to the SQL saved from this
+  run. One of the 20 questions has an empty answer, which is easy to match by accident.
+- **Exact match is a string comparison**, so it counts correct SQL that is written differently as a
+  miss: `SELECT COUNT(*) AS txn_count FROM customers` against `SELECT COUNT(*) FROM customers`.
 - **Execution success means the SQL passed the safety layers and ran without
   error**, not that it returned the right rows. The one failure invented a
-  column (`t.account_type` on `transactions`). Result-set comparison against
-  `expected_sql` is not implemented.
+  column (`t.account_type` on `transactions`).
 - Latency per question (full `ask()`: retrieval, SQL generation, a correction
   call if the SQL fails, the LLM self-check and a summary call): mean 59.2s, median 41.2s, max 328.2s, 1,219s wall
   for the 20. The CPU was shared with an unrelated training process, so treat
@@ -240,18 +240,30 @@ docker compose down -v
 `--db-name fintech.db` matters: the API indexes the schema under the file's
 basename, and the script's `fintech` default would retrieve no schema at all.
 
+### A better prompt, measured
+
+The most common mistake was a `LIMIT` that nobody asked for: "average balance by account type" returned
+one type out of three. On 2026-12-23 the prompt was changed to forbid that, and both versions ran
+on `llama3.2` at temperature 0:
+
+| Questions | Old prompt | New prompt |
+|---|---|---|
+| Golden set, used to choose the wording | 16 of 20 | 18 of 20 |
+| [Held-out set](eval/holdout_set.json), written before and not looked at while choosing | 8 of 14 | 11 of 14 |
+
+Each prompt ran twice and scored the same both times. On the golden set it fixed four questions and broke
+two: it now returns every city for "Which city has the most customers?", and joins a table it does not need
+for "List merchant names in Mumbai". These runs put all four tables in the prompt and skip retrieval and
+the correction call, so they are not comparable with the table above.
+[Every answer](eval/results/2026-12-23-prompt-comparison.json).
+
 ### Prompt changes are tested in CI
 
 A pull request that edits [`agent.py`](querypilot_v2/core/agent.py) runs the old and the new prompt on
-the same model (`llama3.2` on the runner's CPU, temperature 0, no key), using
-[llm-regressor](https://github.com/siddharthgaur1/llm-regressor). It asks [six questions](eval/prompt_regression.py) and
-fails in two cases:
-
-- the new prompt breaks a check on the SQL text, such as answering in prose or dropping a `GROUP BY`;
-- the old prompt's query returned the right rows from the demo database and the new prompt's does not.
-
-Six questions on a small model show that a prompt got worse, not that it is good. In the first run the
-model joined a `cities` table that does not exist, and the text checks alone let that through.
+the golden set with the same model (`llama3.2` on the runner's CPU, no key), using
+[llm-regressor](https://github.com/siddharthgaur1/llm-regressor). A comment lists each question the new
+prompt broke. The check fails if the new prompt gets at least two fewer right. One is allowed, because the
+model sometimes changes an answer even at temperature 0.
 
 ## Limitations
 

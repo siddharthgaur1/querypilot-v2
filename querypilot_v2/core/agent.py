@@ -26,9 +26,11 @@ SYSTEM_PROMPT = """You are an expert SQLite analyst. Convert the user's question
 Rules:
 - Output ONLY the SQL query. No explanation, no markdown fences, no commentary.
 - SQLite dialect only. Use date('now'), datetime('now'), julianday() for dates.
-- Use ONLY the tables/columns shown below — do not invent columns.
+- Use ONLY the tables/columns shown below — do not invent tables or columns.
 - Always use meaningful column aliases for aggregates (e.g. COUNT(*) AS txn_count).
-- Add ORDER BY for rankings. Add LIMIT only if the question implies "top N".
+- Return EVERY matching row or group. Never add LIMIT, unless the question says "top N" or asks for \
+the single highest or lowest ("which X has the most Y").
+- Add ORDER BY only for rankings.
 - Use CTEs (WITH clause) for complex multi-step logic.
 - If the question is ambiguous, choose the most reasonable interpretation.
 """
@@ -51,7 +53,7 @@ class QueryResult:
 
 def _extract_sql(raw: str) -> str:
     raw = raw.strip()
-    fence = re.search(r"```(?:sql)?\s*(.+?)```", raw, re.DOTALL | re.IGNORECASE)
+    fence = re.search(r"```(?:sql)?\s*(.+?)(?:```|\Z)", raw, re.DOTALL | re.IGNORECASE)
     return fence.group(1).strip() if fence else raw
 
 

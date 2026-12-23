@@ -4,7 +4,10 @@
 
 2026-12-23:
 
-- Pull requests that edit the prompt run the old and new versions against each other on `llama3.2` with llm-regressor (`.github/workflows/prompt-regression.yml`, `eval/prompt_regression.py`).
+- Prompt: no `LIMIT` unless the question asks for a top N or a single best. On `llama3.2`, 16 → 18 of 20 golden questions and 8 → 11 of 14 held-out ones return the right rows.
+- `_extract_sql` accepts an answer whose closing code fence is missing.
+- `eval/benchmark.py` scores the returned rows (`right_rows`), and `--rescore` applies that to a saved run. The 2026-09-13 run gets 75%, against 5% exact match. Five golden reference queries now select only what the question asks for.
+- Pull requests that edit the prompt run the old and new versions against each other on `llama3.2` with llm-regressor (`.github/workflows/prompt-regression.yml`).
 
 2026-09-28:
 

@@ -1,0 +1,72 @@
+[
+  {
+    "question": "How many accounts are inactive?",
+    "category": "single_table",
+    "expected_sql": "SELECT COUNT(*) FROM accounts WHERE is_active = 0"
+  },
+  {
+    "question": "List the names of customers who are not KYC verified",
+    "category": "single_table",
+    "expected_sql": "SELECT name FROM customers WHERE kyc_verified = 0"
+  },
+  {
+    "question": "What is the largest transaction amount?",
+    "category": "single_table",
+    "expected_sql": "SELECT MAX(amount) FROM transactions"
+  },
+  {
+    "question": "Show the customer name and transaction amount for every failed transaction",
+    "category": "join",
+    "expected_sql": "SELECT c.name, t.amount FROM transactions t JOIN accounts a ON a.account_id = t.account_id JOIN customers c ON c.customer_id = a.customer_id WHERE t.status = 'failed'"
+  },
+  {
+    "question": "List each transaction id with its merchant category",
+    "category": "join",
+    "expected_sql": "SELECT t.txn_id, m.category FROM transactions t JOIN merchants m ON m.merchant_id = t.merchant_id"
+  },
+  {
+    "question": "Show the city of the customer for each wallet account",
+    "category": "join",
+    "expected_sql": "SELECT a.account_id, c.city FROM accounts a JOIN customers c ON c.customer_id = a.customer_id WHERE a.account_type = 'wallet'"
+  },
+  {
+    "question": "How many customers are in each risk segment?",
+    "category": "aggregation",
+    "expected_sql": "SELECT risk_segment, COUNT(*) FROM customers GROUP BY risk_segment"
+  },
+  {
+    "question": "What is the total amount of successful transactions per merchant category?",
+    "category": "aggregation",
+    "expected_sql": "SELECT m.category, SUM(t.amount) FROM transactions t JOIN merchants m ON m.merchant_id = t.merchant_id WHERE t.status = 'success' GROUP BY m.category"
+  },
+  {
+    "question": "What is the total balance by account type?",
+    "category": "aggregation",
+    "expected_sql": "SELECT account_type, SUM(balance) FROM accounts GROUP BY account_type"
+  },
+  {
+    "question": "How many customers have never made a transaction?",
+    "category": "subquery",
+    "expected_sql": "SELECT COUNT(*) FROM customers WHERE customer_id NOT IN (SELECT a.customer_id FROM accounts a JOIN transactions t ON t.account_id = a.account_id)"
+  },
+  {
+    "question": "How many transactions are larger than the average transaction amount?",
+    "category": "subquery",
+    "expected_sql": "SELECT COUNT(*) FROM transactions WHERE amount > (SELECT AVG(amount) FROM transactions)"
+  },
+  {
+    "question": "Which merchant has the highest total transaction amount?",
+    "category": "subquery",
+    "expected_sql": "SELECT m.name FROM merchants m JOIN transactions t ON t.merchant_id = m.merchant_id GROUP BY m.merchant_id ORDER BY SUM(t.amount) DESC LIMIT 1"
+  },
+  {
+    "question": "What is the total balance held by customers in Delhi?",
+    "category": "ambiguous_column",
+    "expected_sql": "SELECT SUM(a.balance) FROM accounts a JOIN customers c ON c.customer_id = a.customer_id WHERE c.city = 'Delhi'"
+  },
+  {
+    "question": "How many transactions were made at merchants in Bengaluru?",
+    "category": "ambiguous_column",
+    "expected_sql": "SELECT COUNT(*) FROM transactions t JOIN merchants m ON m.merchant_id = t.merchant_id WHERE m.city = 'Bengaluru'"
+  }
+]

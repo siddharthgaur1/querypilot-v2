@@ -1,5 +1,5 @@
 # Runs the old and the new prompt on the same free local model, and fails when the
-# new one breaks a check. No API key.
+# new one answers fewer questions correctly. No API key.
 name: Prompt regression
 
 on:
@@ -7,6 +7,9 @@ on:
     paths:
       - querypilot_v2/core/agent.py
       - eval/prompt_regression.py
+      - eval/prompt_gate.py
+      - eval/row_match.py
+      - eval/golden_set.json
       - .github/workflows/prompt-regression.yml
 
 permissions:
@@ -21,6 +24,8 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      PYTHONPATH: . # eval/row_match.py runs inside the llm-regressor step
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +38,7 @@ jobs:
       - name: Extract both prompts and build the suite
         run: |
           git show HEAD^1:querypilot_v2/core/agent.py > /tmp/base_agent.py
-          PYTHONPATH=. python eval/prompt_regression.py prepare /tmp/base_agent.py querypilot_v2/core/agent.py prompt-check
+          python eval/prompt_regression.py /tmp/base_agent.py querypilot_v2/core/agent.py prompt-check
 
       - name: Start llama3.2 at temperature 0
         run: |
@@ -43,26 +48,26 @@ jobs:
           printf 'FROM llama3.2\nPARAMETER temperature 0\nPARAMETER num_ctx 4096\n' > /tmp/Modelfile
           ollama create querypilot-check -f /tmp/Modelfile 2>&1 | tail -1
 
-      # Pinned to a commit: the first one where the Action installs from its own
-      # checkout. Move to the v0.2.1 tag once it is released.
-      - uses: siddharthgaur1/llm-regressor@bab72a253d55b55d2349b8c257f81cdb6377ae6a
+      # Pinned to a commit: the first one with the `command` check. Move to the
+      # v0.3.0 tag once it is released.
+      - uses: siddharthgaur1/llm-regressor@0a20c149e55bdb1771a4db69fe09bc898a002561
         with:
           suite: prompt-check/suite.yaml
-          baseline: ollama/querypilot-check
+          baseline: ollama_chat/querypilot-check
           baseline-prompt: prompt-check/baseline.txt
           candidate-prompt: prompt-check/candidate.txt
           extras: litellm
+          # Lists each question that broke. The next step decides, because the model
+          # changes an answer now and then even with an unchanged prompt.
+          fail-on-regression: "false"
           # A fork's token cannot comment, and that must not fail the check.
           comment-on-pr: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
 
-      # Also runs when the text checks fail, so both results are visible.
-      - name: Run both answers on the demo database
-        if: always()
+      - name: Compare the scores
         shell: bash
         run: |
           set -o pipefail
-          PYTHONPATH=. python eval/prompt_regression.py score querypilot_v2/core/agent.py llm-regressor-report.json \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+          python eval/prompt_gate.py prompt-check/suite.yaml llm-regressor-report.json | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Show every answer
         if: always()
