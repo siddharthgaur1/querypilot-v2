@@ -43,6 +43,9 @@ jobs:
       - name: Start llama3.2 at temperature 0
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
+          # The installer starts a service only where systemd runs, which is not every runner.
+          sudo systemctl stop ollama || true
+          nohup ollama serve >/tmp/ollama.log 2>&1 &
           timeout 60 sh -c 'until ollama list >/dev/null 2>&1; do sleep 1; done'
           ollama pull llama3.2 2>&1 | tail -1
           printf 'FROM llama3.2\nPARAMETER temperature 0\nPARAMETER num_ctx 4096\n' > /tmp/Modelfile
@@ -70,7 +73,7 @@ jobs:
           python eval/prompt_gate.py prompt-check/suite.yaml llm-regressor-report.json | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Show every answer
-        if: always()
+        if: always() && hashFiles('llm-regressor-report.json') != ''
         run: |
           python - <<'PY'
           import json
