@@ -4,6 +4,8 @@
 
 2026-12-24:
 
+- The UI shows the SQL while the model writes it, then the rows, then the self-check and summary. If a WebSocket can't connect, it falls back to `POST /query`.
+- `WS /query/stream` now runs the same pipeline as `POST /query`. It used to skip the retry, the self-check and the summary, never saved failed questions, and blocked the server while the model was writing. Its `result` event has the `/query` body (`execution_ms` is gone, `latency_ms` takes its place).
 - `docker-compose.yml`: the `hf_cache` volume keeps the embedding model, so a new `api` container no longer downloads it again. `docker compose down -v` removes it with the other volumes.
 
 2026-12-23:

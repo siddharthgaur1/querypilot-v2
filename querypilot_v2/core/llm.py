@@ -62,7 +62,8 @@ def chat_stream(messages: list[dict]):
             yield from stream.text_stream
         return
     if _USE_OLLAMA:
-        for chunk in _ollama.chat(model=OLLAMA_MODEL, messages=messages, stream=True):
+        options = {"temperature": 0.0}  # as in chat()
+        for chunk in _ollama.chat(model=OLLAMA_MODEL, messages=messages, stream=True, options=options):
             yield chunk["message"]["content"]
         return
     raise RuntimeError("No LLM backend available. Set ANTHROPIC_API_KEY or run a local Ollama daemon.")

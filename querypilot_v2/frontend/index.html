@@ -17,7 +17,7 @@
   textarea, input[type=text] { width: 100%; box-sizing: border-box; padding: .6rem; font-size: 1rem; border-radius: 8px; border: 1px solid #8886; }
   button { padding: .55rem 1.1rem; border-radius: 8px; border: none; background: #4f46e5; color: white; cursor: pointer; font-size: .95rem; }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  pre.sql { background: #1118; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+  pre.sql { background: #1a1a24; color: #eee; padding: 1rem; border-radius: 8px; overflow-x: auto; }
   .kw { color: #a78bfa; font-weight: 600; }
   table { border-collapse: collapse; width: 100%; margin-top: .5rem; font-size: .9rem; }
   th, td { border: 1px solid #8884; padding: .4rem .6rem; text-align: left; }
@@ -57,7 +57,8 @@
     <button @click="runQuery()" :disabled="loading || !question">Ask</button>
   </div>
 
-  <section x-show="error" class="error" x-text="error"></section>
+  <section x-show="status" x-text="status" role="status"></section>
+  <section x-show="error" class="error" x-text="error" role="alert"></section>
 
   <section x-show="sql">
     <h3>Generated SQL <span x-show="confidence !== null" class="chip" x-text="'confidence ' + confidence"></span></h3>
@@ -98,7 +99,7 @@ function app() {
   return {
     question: "", sql: "", explanation: "", confidence: null, error: "",
     results: [], resultColumns: [], retrievedSchemas: [], history: [],
-    queryId: null, loading: false, uploadStatus: "",
+    queryId: null, loading: false, status: "", uploadStatus: "",
 
     async loadHistory() {
       const res = await fetch("/api/history");
@@ -107,27 +108,74 @@ function app() {
 
     async runQuery() {
       if (!this.question || this.loading) return;
-      this.loading = true; this.error = ""; this.sql = ""; this.results = [];
+      this.loading = true; this.status = "Finding the right tables...";
+      this.error = ""; this.sql = ""; this.explanation = ""; this.confidence = null;
+      this.retrievedSchemas = []; this.showRows([]); this.queryId = null;
       try {
-        const res = await fetch("/api/query", {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({question: this.question}),
-        });
-        const data = await res.json();
-        if (!res.ok) { this.error = data.detail || "query failed"; return; }
-        this.sql = data.sql;
-        this.explanation = data.explanation;
-        this.confidence = data.confidence;
-        this.retrievedSchemas = data.retrieved_schemas || [];
-        this.results = data.results || [];
-        this.resultColumns = this.results.length ? Object.keys(this.results[0]) : [];
-        this.queryId = data.query_id;
+        // Some proxies block WebSockets: then ask the ordinary way.
+        if (!await this.askStreaming()) await this.askOnce();
         this.loadHistory();
       } catch (e) {
         this.error = "network error contacting the API";
       } finally {
-        this.loading = false;
+        this.loading = false; this.status = "";
       }
+    },
+
+    // Resolves to false if no connection was made, so that nothing was asked yet.
+    askStreaming() {
+      return new Promise((resolve, reject) => {
+        const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+        const socket = new WebSocket(`${scheme}//${location.host}/api/query/stream`);
+        let opened = false, done = false;
+        socket.onopen = () => { opened = true; socket.send(JSON.stringify({question: this.question})); };
+        socket.onmessage = (message) => {
+          const data = JSON.parse(message.data);
+          if (data.event === "retrieved_schemas") {
+            this.retrievedSchemas = data.tables; this.status = "Writing SQL...";
+          } else if (data.event === "token") {
+            this.sql += data.text;
+          } else if (data.event === "retry") {
+            this.sql = ""; this.status = "That query failed, fixing it...";
+          } else if (data.event === "rows") {
+            this.sql = data.sql; this.showRows(data.results); this.status = "Checking the answer...";
+          } else if (data.event === "result") {
+            done = true; this.showAnswer(data);
+          } else if (data.event === "error") {
+            done = true; this.error = data.detail;
+          }
+        };
+        socket.onclose = () => {
+          if (done) resolve(true);
+          else if (opened) reject(new Error("connection lost"));
+          else resolve(false);
+        };
+      });
+    },
+
+    async askOnce() {
+      const res = await fetch("/api/query", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({question: this.question}),
+      });
+      if (res.status === 429) { this.error = "Too many questions in a short time, try again in a minute"; return; }
+      const data = await res.json();
+      if (!res.ok) { this.error = data.detail || "query failed"; return; }
+      this.showAnswer(data);
+    },
+
+    showAnswer(data) {
+      this.sql = data.sql;
+      this.explanation = data.explanation;
+      this.confidence = data.confidence;
+      this.retrievedSchemas = data.retrieved_schemas || [];
+      this.showRows(data.results || []);
+      this.queryId = data.query_id;
+    },
+
+    showRows(rows) {
+      this.results = rows;
+      this.resultColumns = rows.length ? Object.keys(rows[0]) : [];
     },
 
     async sendFeedback(rating) {

@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from querypilot_v2.config import ALLOWED_TABLES, DATA_DIR, DENIED_COLUMNS, MAX_ROWS, QUERY_TIMEOUT_S
 from querypilot_v2.core import db
-from querypilot_v2.core.llm import chat, has_llm_backend
+from querypilot_v2.core.llm import chat, chat_stream, has_llm_backend
 from querypilot_v2.rag.history_rag import retrieve_similar_queries
 from querypilot_v2.rag.schema_rag import retrieve_schema
 from querypilot_v2.safety.errors import UnsafeQueryError
@@ -49,6 +50,9 @@ class QueryResult:
     execution_ms: float = 0.0
     retrieved_schemas: list = field(default_factory=list)
     retrieved_examples: list = field(default_factory=list)
+
+    def records(self) -> list[dict]:
+        return [dict(zip(self.columns, row)) for row in self.rows]
 
 
 def _extract_sql(raw: str) -> str:
@@ -84,12 +88,30 @@ def _demo_answer(question: str) -> dict | None:
     return best
 
 
-def ask(question: str, db_path: str, db_name: str, max_rows: int = MAX_ROWS) -> QueryResult:
+def ask(question: str, db_path: str, db_name: str, max_rows: int = MAX_ROWS,
+        on_event: Callable[[dict], None] | None = None) -> QueryResult:
+    """Answer a question. With `on_event`, also report progress while working:
+
+    retrieved_schemas {tables}, token {text}, retry {detail} (the SQL so far failed, new
+    tokens follow), rows {sql, results} (before the slower self-check and summary).
+    """
+    emit = on_event or (lambda event: None)
+
+    def generate(messages: list[dict]) -> str:
+        if on_event is None:
+            return _extract_sql(chat(messages))
+        parts = []
+        for chunk in chat_stream(messages):
+            parts.append(chunk)
+            emit({"event": "token", "text": chunk})
+        return _extract_sql("".join(parts))
+
     result = QueryResult(question=question)
     schema_chunks = retrieve_schema(question, db_name, top_k=3)
     examples = retrieve_similar_queries(question, db_name, top_k=3)
     result.retrieved_schemas = schema_chunks
     result.retrieved_examples = examples
+    emit({"event": "retrieved_schemas", "tables": [c["table"] for c in schema_chunks]})
 
     if not has_llm_backend():
         demo = _demo_answer(question)
@@ -100,8 +122,9 @@ def ask(question: str, db_path: str, db_name: str, max_rows: int = MAX_ROWS) -> 
             )
             return result
         sql = demo["sql"]
+        emit({"event": "token", "text": sql})
     else:
-        sql = _extract_sql(chat(_build_prompt(question, schema_chunks, examples)))
+        sql = generate(_build_prompt(question, schema_chunks, examples))
 
     for attempt in range(2):
         try:
@@ -111,14 +134,16 @@ def ask(question: str, db_path: str, db_name: str, max_rows: int = MAX_ROWS) -> 
             columns, rows, exec_ms = db.execute(safe_sql, db_path, capped_rows, QUERY_TIMEOUT_S,
                                                 ALLOWED_TABLES, DENIED_COLUMNS)
             result.sql, result.columns, result.rows, result.execution_ms = safe_sql, columns, rows, exec_ms
+            emit({"event": "rows", "sql": safe_sql, "results": result.records()})
             break
         except (sqlite3.Error, UnsafeQueryError) as e:
             if attempt == 0 and has_llm_backend():
-                sql = _extract_sql(chat([
+                emit({"event": "retry", "detail": str(e)})
+                sql = generate([
                     *_build_prompt(question, schema_chunks, examples),
                     {"role": "assistant", "content": sql},
                     {"role": "user", "content": f"That failed with: {e}\nFix it. Output ONLY the corrected SQL."},
-                ]))
+                ])
                 result.corrected = True
             else:
                 result.error = str(e)
