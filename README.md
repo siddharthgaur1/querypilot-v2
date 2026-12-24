@@ -275,5 +275,3 @@ model sometimes changes an answer even at temperature 0.
   server image — the client/server wire protocol is not stable across
   major versions (a 1.x client speaks a v2 API a 0.5.x server doesn't
   implement). Bump both together.
-- No caching volume for the HuggingFace model download — the embedding model
-  re-downloads on every fresh container (not on restart of an existing one).

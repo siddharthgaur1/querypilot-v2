@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+2026-12-24:
+
+- `docker-compose.yml`: the `hf_cache` volume keeps the embedding model, so a new `api` container no longer downloads it again. `docker compose down -v` removes it with the other volumes.
+
 2026-12-23:
 
 - Prompt: no `LIMIT` unless the question asks for a top N or a single best. On `llama3.2`, 16 → 18 of 20 golden questions and 8 → 11 of 14 held-out ones return the right rows.

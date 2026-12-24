@@ -53,6 +53,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - ./data:/app/data
+      # The embedding model, so that a new container does not download it again.
+      - hf_cache:/root/.cache/huggingface
 
   nginx:
     build:
@@ -66,3 +68,4 @@ services:
 volumes:
   chroma_data:
   pg_data:
+  hf_cache:
