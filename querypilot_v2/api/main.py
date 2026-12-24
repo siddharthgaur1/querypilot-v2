@@ -2,30 +2,30 @@
 Postgres, SQLite DB upload/(re)indexing, and a token-streaming WebSocket."""
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import os
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from querypilot_v2 import storage
 from querypilot_v2.config import (
-    ALLOWED_TABLES,
     DATA_DIR,
     DEFAULT_DB_PATH,
-    DENIED_COLUMNS,
-    MAX_ROWS,
     MAX_UPLOAD_MB,
 )
 from querypilot_v2.core import db as core_db
-from querypilot_v2.core.agent import _build_prompt, _demo_answer, _extract_sql, ask
-from querypilot_v2.core.llm import chat_stream, has_llm_backend
-from querypilot_v2.rag.history_rag import index_query, retrieve_similar_queries
-from querypilot_v2.rag.schema_rag import index_schema, retrieve_schema, schema_summary
-from querypilot_v2.safety.layers import layer1_classify, layer2_injection_patterns
+from querypilot_v2.core.agent import ask
+from querypilot_v2.core.llm import has_llm_backend
+from querypilot_v2.rag.history_rag import index_query
+from querypilot_v2.rag.schema_rag import index_schema, schema_summary
 
 log = structlog.get_logger()
 
@@ -65,15 +65,14 @@ def _resolve_db(db_path: str | None) -> tuple[str, str]:
     return path, os.path.basename(path)
 
 
-@app.post("/query")
-def query(req: QueryRequest):
-    path, name = _resolve_db(req.db_path)
+def _answer(question: str, path: str, name: str, on_event: Callable[[dict], None] | None = None) -> dict:
+    """Ask, save to history, and return the response body. Shared by /query and /query/stream."""
     start = time.perf_counter()
-    result = ask(req.question, path, name)
+    result = ask(question, path, name, on_event=on_event)
     latency_ms = (time.perf_counter() - start) * 1000
 
     query_id = storage.save_query(
-        name, req.question, result.sql, len(result.rows), result.error, result.corrected,
+        name, question, result.sql, len(result.rows), result.error, result.corrected,
         result.confidence, latency_ms, result.retrieved_schemas,
     )
 
@@ -83,12 +82,18 @@ def query(req: QueryRequest):
     return {
         "query_id": query_id,
         "sql": result.sql,
-        "results": [dict(zip(result.columns, row)) for row in result.rows],
+        "results": result.records(),
         "explanation": result.explanation,
         "confidence": result.confidence,
         "retrieved_schemas": [c["table"] for c in result.retrieved_schemas],
         "latency_ms": round(latency_ms, 1),
     }
+
+
+@app.post("/query")
+def query(req: QueryRequest):
+    path, name = _resolve_db(req.db_path)
+    return _answer(req.question, path, name)
 
 
 @app.get("/history")
@@ -153,41 +158,33 @@ def health():
 
 @app.websocket("/query/stream")
 async def query_stream(ws: WebSocket):
+    """Send {"question": ...}, receive the progress events of `ask`, then one `result` (the
+    same body as POST /query) or one `error`."""
     await ws.accept()
     try:
-        payload = await ws.receive_json()
-        question = payload["question"]
-        path, name = _resolve_db(payload.get("db_path"))
+        req = QueryRequest.model_validate(await ws.receive_json())
+        path, name = _resolve_db(req.db_path)
 
-        schema_chunks = retrieve_schema(question, name, top_k=3)
-        examples = retrieve_similar_queries(question, name, top_k=3)
-        await ws.send_json({"event": "retrieved_schemas", "tables": [c["table"] for c in schema_chunks]})
-
-        sql_parts = []
-        if has_llm_backend():
-            for chunk in chat_stream(_build_prompt(question, schema_chunks, examples)):
-                sql_parts.append(chunk)
-                await ws.send_json({"event": "token", "text": chunk})
-            sql = _extract_sql("".join(sql_parts))
-        else:
-            demo = _demo_answer(question)
-            sql = demo["sql"] if demo else ""
-            for word in (sql or "-- no demo match for this question").split(" "):
-                await ws.send_json({"event": "token", "text": word + " "})
-
-        try:
-            safe_sql = layer1_classify(sql)
-            layer2_injection_patterns(safe_sql)
-            columns, rows, exec_ms = core_db.execute(safe_sql, path, MAX_ROWS, 15, ALLOWED_TABLES, DENIED_COLUMNS)
-            await ws.send_json({
-                "event": "result", "sql": safe_sql,
-                "results": [dict(zip(columns, row)) for row in rows],
-                "execution_ms": exec_ms,
-            })
-            storage.save_query(name, question, safe_sql, len(rows), "", False, 0.8, exec_ms, schema_chunks)
-        except Exception as e:  # noqa: BLE001 - report cleanly to the client, don't crash the socket
-            await ws.send_json({"event": "error", "detail": str(e)})
+        # `ask` blocks for as long as the model writes, so it runs in a thread and hands its
+        # events to this loop. None marks the end.
+        loop = asyncio.get_running_loop()
+        events: asyncio.Queue[dict | None] = asyncio.Queue()
+        answer = asyncio.create_task(asyncio.to_thread(
+            _answer, req.question, path, name, lambda event: loop.call_soon_threadsafe(events.put_nowait, event),
+        ))
+        answer.add_done_callback(lambda _: events.put_nowait(None))
+        while (event := await events.get()) is not None:
+            await ws.send_json(jsonable_encoder(event))
+        final = {"event": "result", **await answer}
     except WebSocketDisconnect:
-        pass
-    finally:
+        return
+    except ValueError:  # not JSON, or no question in it
+        final = {"event": "error", "detail": 'send {"question": "..."}'}
+    except HTTPException as e:
+        final = {"event": "error", "detail": e.detail}
+    except Exception:  # noqa: BLE001 - tell the client, keep the details in the log
+        log.exception("query_stream_failed")
+        final = {"event": "error", "detail": "query failed"}
+    with contextlib.suppress(WebSocketDisconnect, RuntimeError):  # the client may have left
+        await ws.send_json(jsonable_encoder(final))
         await ws.close()

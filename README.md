@@ -40,7 +40,7 @@ See [SECURITY.md](SECURITY.md) for the safety-layer/security model in full.
 | Few-shot examples | None | Top-3 similar past questions, retrieved from queries users marked correct (👍) |
 | History | Local JSON file | Postgres (`query_history`, `feedback`) |
 | Deployment | `streamlit run` | `docker compose up` (api, chroma, postgres, nginx) |
-| Streaming | None | WebSocket `/query/stream` (token-by-token SQL generation) |
+| Streaming | None | The UI shows the SQL as it is written, over WebSocket `/query/stream` |
 
 The safety system is **unchanged in substance** — same SQLite authorizer as
 the real boundary — reorganized into 4 explicit middleware layers. See
@@ -267,10 +267,6 @@ model sometimes changes an answer even at temperature 0.
 
 ## Limitations
 
-- The bundled frontend uses the simpler `POST /query` path, not the
-  streaming WebSocket, for the demo UI. `WS /query/stream` exists and works
-  (tested directly) — wire it into `frontend/index.html` if you want the
-  token-by-token UX.
 - `chromadb` client is pinned to `1.5.9` to match the `chromadb/chroma:1.5.9`
   server image — the client/server wire protocol is not stable across
   major versions (a 1.x client speaks a v2 API a 0.5.x server doesn't
