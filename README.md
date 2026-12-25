@@ -25,6 +25,10 @@ an unscoped assistant will happily read your secrets table. The one attack that 
 scoping is column-level over-reach, which needs per-user authorization above this layer —
 see [SECURITY.md](SECURITY.md).
 
+![QueryPilot answering "Top 5 merchants by total transaction value this year" with a result table and its SQL](docs/app.png)
+
+<sub>Demo mode (`QUERYPILOT_DEMO=1`): the SQL for the example questions is pre-written, but it runs live on the bundled database.</sub>
+
 ![Terminal output of eval/injection_bench.py scoring both guard configurations](docs/injection-bench.svg)
 
 <sub>Real output of `python eval/injection_bench.py` (no LLM, no keys) with every surviving attack listed. Regenerate with `python scripts/make_readme_capture.py` (needs query-injection-bench cloned alongside).</sub>
